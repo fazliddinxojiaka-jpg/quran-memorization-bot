@@ -1,1 +1,11 @@
 
+services:
+  - type: worker
+    name: quran-memorization-bot
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
