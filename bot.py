@@ -3,13 +3,18 @@ import os
 import logging
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
-    Application, CommandHandler, CallbackQueryHandler,
+    Application,
+    CommandHandler,
+    CallbackQueryHandler,
     ContextTypes
 )
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO
+)
 
-TOKEN = os.getenv("BOT_TOKEN")
+TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN")
 
 SURA = {
     "fotiha": {
@@ -21,7 +26,7 @@ SURA = {
             "مَالِكِ يَوْمِ الدِّينِ",
             "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
             "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ",
-            "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ"
+            "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ"
         ]
     },
     "ixlos": {
@@ -56,14 +61,18 @@ SURA = {
     }
 }
 
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [InlineKeyboardButton("📖 Suralar", callback_data="list")]
     ]
+
     await update.message.reply_text(
-        "Assalomu alaykum! 🤲\nQur'on yodlash botiga xush kelibsiz.",
+        "Assalomu alaykum! 🤲\n"
+        "Qur'on yodlash botiga xush kelibsiz!",
         reply_markup=InlineKeyboardMarkup(keyboard)
     )
+
 
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -74,6 +83,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton(v["name"], callback_data=k)]
             for k, v in SURA.items()
         ]
+
         await query.edit_message_text(
             "Yodlash uchun surani tanlang:",
             reply_markup=InlineKeyboardMarkup(keyboard)
@@ -89,6 +99,10 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["verse"] += 1
         await show_verse(query, context)
 
+    elif query.data == "repeat":
+        await show_verse(query, context)
+
+
 async def show_verse(query, context):
     key = context.user_data["sura"]
     index = context.user_data["verse"]
@@ -100,10 +114,15 @@ async def show_verse(query, context):
         )
         return
 
-    keyboard = [[
-        InlineKeyboardButton("🔁 Takrorlash", callback_data="repeat"),
-        InlineKeyboardButton("➡️ Keyingi oyat", callback_data="next")
-    ]]
+    keyboard = [
+        [
+            InlineKeyboardButton("🔁 Takrorlash", callback_data="repeat"),
+            InlineKeyboardButton("➡️ Keyingi oyat", callback_data="next")
+        ],
+        [
+            InlineKeyboardButton("📖 Suralar ro'yxati", callback_data="list")
+        ]
+    ]
 
     await query.edit_message_text(
         f"📖 {SURA[key]['name']}\n"
@@ -114,3 +133,18 @@ async def show_verse(query, context):
     )
 
 
+def main():
+    if not TOKEN:
+        raise ValueError("BOT_TOKEN yoki TELEGRAM_BOT_TOKEN topilmadi!")
+
+    app = Application.builder().token(TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(buttons))
+
+    logging.info("Qur'on yodlash boti ishga tushmoqda...")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
