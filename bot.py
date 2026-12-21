@@ -142,6 +142,7 @@ def main():
     app.add_handler(CallbackQueryHandler(buttons))
 
     logging.info("Qur'on yodlash boti ishga tushmoqda...")
+    print("BOT ISHGA TUSHDI", flush=True)
     app.run_polling()
 
 
