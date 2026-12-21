@@ -113,18 +113,4 @@ async def show_verse(query, context):
         reply_markup=InlineKeyboardMarkup(keyboard)
     )
 
-async def main():
-    if not TOKEN:
-        raise ValueError("BOT_TOKEN topilmadi!")
 
-    app = Application.builder().token(TOKEN).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CallbackQueryHandler(buttons))
-    await app.initialize()
-    await app.start()
-    await app.updater.start_polling()
-    await app.updater.idle()
-
-if __name__ == "__main__":
-    import asyncio
-    asyncio.run(main())
