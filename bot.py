@@ -14,7 +14,6 @@ from telegram.ext import (
 logging.basicConfig(level=logging.INFO)
 
 TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN")
-
 API = "https://api.alquran.cloud/v1"
 CACHE = {}
 
@@ -64,10 +63,12 @@ async def show_list(query, page):
         ])
 
     nav = []
+
     if page > 1:
         nav.append(InlineKeyboardButton(
             "⬅️ Oldingi", callback_data=f"list_{page-1}"
         ))
+
     if end_num < 114:
         nav.append(InlineKeyboardButton(
             "Keyingi ➡️", callback_data=f"list_{page+1}"
@@ -93,6 +94,7 @@ async def show_ayah(query, context):
     audio = data[2]
 
     verses = arabic["ayahs"]
+
     if index >= len(verses):
         await query.edit_message_text(
             "🎉 Barakalla! Sura tugadi!",
@@ -106,7 +108,6 @@ async def show_ayah(query, context):
 
     ayah = verses[index]
     translation = uzbek["ayahs"][index]
-    audio_url = audio["ayahs"][index].get("audio")
 
     keyboard = [
         [
@@ -115,16 +116,20 @@ async def show_ayah(query, context):
         ],
         [
             InlineKeyboardButton(
-                "🔊 Oyat audiosi",
-                url=audio_url
+                "🎧 Shu oyatni tinglash",
+                callback_data="audio_ayah"
             )
-        ] if audio_url else [],
+        ],
+        [
+            InlineKeyboardButton(
+                "🔊 Butun surani tinglash",
+                callback_data="audio_surah"
+            )
+        ],
         [
             InlineKeyboardButton("📖 Suralar", callback_data="list_1")
         ]
     ]
-
-    keyboard = [row for row in keyboard if row]
 
     await query.edit_message_text(
         f"📖 {arabic['name']}\n"
@@ -155,14 +160,50 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if query.data == "next":
             context.user_data["ayah"] += 1
             await show_ayah(query, context)
+            return
 
-        elif query.data == "repeat":
+        if query.data == "repeat":
             await show_ayah(query, context)
+            return
+
+        if query.data == "audio_ayah":
+            number = context.user_data["surah"]
+            index = context.user_data["ayah"]
+
+            data = await get_surah(number)
+            audio_url = data[2]["ayahs"][index]["audio"]
+
+            await context.bot.send_audio(
+                chat_id=query.message.chat_id,
+                audio=audio_url,
+                title=f"{number}-sura, {index + 1}-oyat",
+                performer="Mishary Rashid Alafasy"
+            )
+            return
+
+        if query.data == "audio_surah":
+            number = context.user_data["surah"]
+
+            data = await get_surah(number)
+            surah_name = data[0]["name"]
+
+            audio_url = (
+                "https://cdn.islamic.network/quran/audio-surah/"
+                f"128/ar.alafasy/{number}.mp3"
+            )
+
+            await context.bot.send_audio(
+                chat_id=query.message.chat_id,
+                audio=audio_url,
+                title=f"{surah_name} - butun sura",
+                performer="Mishary Rashid Alafasy"
+            )
+            return
 
     except Exception:
         logging.exception("Xatolik yuz berdi")
         await query.message.reply_text(
-            "Ma'lumotni olishda xatolik yuz berdi. "
+            "Audio yoki ma'lumotni yuborishda xatolik yuz berdi. "
             "Iltimos, qayta urinib ko'ring."
         )
 
@@ -172,6 +213,7 @@ def main():
         raise ValueError("Bot tokeni topilmadi!")
 
     app = Application.builder().token(TOKEN).build()
+
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CallbackQueryHandler(buttons))
 
