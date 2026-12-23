@@ -1,4 +1,3 @@
-
 import os
 import logging
 import unicodedata
@@ -19,6 +18,79 @@ logging.basicConfig(level=logging.INFO)
 TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN")
 API = "https://api.alquran.cloud/v1"
 CACHE = {}
+
+# O'zbekiston musulmonlari idorasi saytida berilgan o'zbekcha talaffuzlar.
+# Kalit — sura raqami; har bir element — alohida oyat.
+OFFICIAL_TRANSLITERATION = {
+    105: [
+        "A lam taro kayfa fa’ala Robbuka bias'haabil fiyl.",
+        "A lam yaj’al kaydahum fii tazliyl.",
+        "Va arsala ’alayhim toyron abaabiyl.",
+        "Tarmiyhim bihijaarotim min sijjiyl.",
+        "Faja’alahum ka’asfim ma’kul.",
+    ],
+    106: [
+        "Li iylaafi quroysh.",
+        "Iylaafihim rihlatash-shitaai vas-soyf.",
+        "Falya’buduu Robba haazal bayt.",
+        "Allazii at’amahum min ju’iv-va aamanahum min xovf.",
+    ],
+    107: [
+        "A roaytallazii yukazzibu bid-diyn.",
+        "Fazaalikallazii yadu’’ul yatiym.",
+        "Va laa yaxuzzu ’alaa to’aamil miskiyn.",
+        "Favaylul-lil-musolliyn.",
+        "Allaziynahum ’an solaatihim saahun.",
+        "Allaziyna hum yurooun.",
+        "Va yamna’uunal ma’uun.",
+    ],
+    108: [
+        "Innaa a’toynaakal kavsar.",
+        "Fasolli lirobbika vanhar.",
+        "Inna shaani-aka huval abtar.",
+    ],
+    109: [
+        "Qul yaa ayyuhal kafirun.",
+        "Laa ’abudu maa ta’budun.",
+        "Va laa antum ’abiduna maa ’abud.",
+        "Va laa ana ’abidum maa ’abattum.",
+        "Va laa antum ’abiduna maa ’abud.",
+        "Lakum diynukum va liya diyn.",
+    ],
+    110: [
+        "Izaa jaa-a-nasrulloohi val-fath.",
+        "Va roaytan-nasa yadxuluuna fii-diynillaahi afvaaja.",
+        "Fasabbih bihamdi Robbika vastag‘firhu, innahu kaana tavvaaba.",
+    ],
+    111: [
+        "Tabbat yadaa abii lahabiv-va tabb.",
+        "Maa ag‘naa ’anhu maaluhu va maa kasab.",
+        "Sayaslaa naaron zaata lahab.",
+        "Vamroatuhu hammaalatal xatob.",
+        "Fii jiydiha hablummim-masad.",
+    ],
+    112: [
+        "Qul huvallohu ahad.",
+        "Allohus-somad.",
+        "Lam yalid va lam yulad.",
+        "Va lam yakullahu kufuvan ahad.",
+    ],
+    113: [
+        "Qul a’uuzu birobbil falaq.",
+        "Min sharri maa xolaq.",
+        "Va min sharri g‘oosiqin izaa vaqob.",
+        "Va min sharrin naffasaati fil ’uqodi.",
+        "Va min sharri haasidin izaa hasad.",
+    ],
+    114: [
+        "Qul a’uuzu birrobin-naas.",
+        "Malikin-naas.",
+        "Ilaahin-naas.",
+        "Min sharril-vasvaasil xonnaas.",
+        "Allazii yuvasvisu fii suduurin-naas.",
+        "Minal jinnati van-naas.",
+    ],
+}
 
 # Suralarning o'zbekcha nomlari
 NAMES = [
@@ -132,9 +204,15 @@ async def show_surah(message, number, context):
 
     if len(ayahs) <= 10:
         lines = [f"📖 {number}-sura: {name}\n"]
+        transliteration = OFFICIAL_TRANSLITERATION.get(number)
 
-        for ayah in ayahs:
-            lines.append(f"{ayah['text']}\n")
+        if transliteration and len(transliteration) == len(ayahs):
+            for index, line in enumerate(transliteration, start=1):
+                lines.append(f"{index}. {line}")
+            lines.append("\nManba: O‘zbekiston musulmonlari idorasi — muslim.uz")
+        else:
+            for ayah in ayahs:
+                lines.append(f"{ayah['text']}\n")
 
         lines.append(f"\nJami {len(ayahs)} oyat.")
 
