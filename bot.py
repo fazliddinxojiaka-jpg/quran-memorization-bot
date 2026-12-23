@@ -211,8 +211,8 @@ async def show_surah(message, number, context):
                 lines.append(f"{index}. {line}")
             lines.append("\nManba: O‘zbekiston musulmonlari idorasi — muslim.uz")
         else:
-            for ayah in ayahs:
-                lines.append(f"{ayah['text']}\n")
+            lines.append("Bu suraning o'zbekcha lotin talaffuzi rasmiy manbadan hali tekshirilmagan.")
+            lines.append("Hozircha audio orqali tinglashingiz mumkin.")
 
         lines.append(f"\nJami {len(ayahs)} oyat.")
 
@@ -233,10 +233,16 @@ async def show_ayah(message, number, index, context):
     context.user_data["current_surah"] = number
     context.user_data["current_index"] = index
 
+    verified = OFFICIAL_TRANSLITERATION.get(number)
+    if verified and len(verified) == len(ayahs):
+        verse_text = verified[index]
+    else:
+        verse_text = "Bu oyatning o'zbekcha lotin talaffuzi rasmiy manbadan hali tekshirilmagan.\nAudio orqali tinglashingiz mumkin."
+
     text = (
         f"📖 {number}-sura: {NAMES[number - 1]}\n"
         f"🔢 {index + 1}/{len(ayahs)}-oyat\n\n"
-        f"{ayah['text']}"
+        f"{verse_text}"
     )
 
     await message.reply_text(
