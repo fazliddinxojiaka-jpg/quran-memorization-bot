@@ -1,6 +1,7 @@
 
 import os
 import logging
+import unicodedata
 import httpx
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
@@ -8,7 +9,9 @@ from telegram.ext import (
     Application,
     CommandHandler,
     CallbackQueryHandler,
-    ContextTypes
+    MessageHandler,
+    ContextTypes,
+    filters,
 )
 
 logging.basicConfig(level=logging.INFO)
@@ -17,207 +20,296 @@ TOKEN = os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN")
 API = "https://api.alquran.cloud/v1"
 CACHE = {}
 
+# Suralarning o'zbekcha nomlari
+NAMES = [
+    "Fotiha", "Baqara", "Oli Imron", "Niso", "Moida",
+    "An'om", "A'rof", "Anfol", "Tavba", "Yunus",
+    "Hud", "Yusuf", "Ra'd", "Ibrohim", "Hijr",
+    "Nahl", "Isro", "Kahf", "Maryam", "Toha",
+    "Anbiyo", "Haj", "Mo'minun", "Nur", "Furqon",
+    "Shuaro", "Naml", "Qasas", "Ankabut", "Rum",
+    "Luqmon", "Sajda", "Ahzob", "Saba", "Fotir",
+    "Yosin", "Soffat", "Sod", "Zumar", "G'ofir",
+    "Fussilat", "Shuro", "Zuxruf", "Duxon", "Josiya",
+    "Ahqof", "Muhammad", "Fath", "Hujurot", "Qof",
+    "Zoriyot", "Tur", "Najm", "Qamar", "Rahmon",
+    "Voqea", "Hadid", "Mujodala", "Hashr", "Mumtahana",
+    "Saff", "Juma", "Munofiqun", "Tag'obun", "Taloq",
+    "Tahrim", "Mulk", "Qalam", "Haqqa", "Ma'orij",
+    "Nuh", "Jin", "Muzzammil", "Muddassir", "Qiyomat",
+    "Inson", "Mursalot", "Naba", "Noziot", "Abasa",
+    "Takvir", "Infitor", "Mutaffifin", "Inshiqoq", "Buruj",
+    "Toriq", "A'la", "G'oshiya", "Fajr", "Balad",
+    "Shams", "Layl", "Zuho", "Sharh", "Tin",
+    "Alaq", "Qadr", "Bayyina", "Zalzala", "Odiyat",
+    "Qoria", "Takosur", "Asr", "Humaza", "Fil",
+    "Quraysh", "Mo'un", "Kavsar", "Kofirun", "Nasr",
+    "Masad", "Ixlos", "Falaq", "Nos"
+]
+
+
+def clean(text):
+    text = text.lower().replace("ʻ", "'").replace("’", "'")
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in text if not unicodedata.combining(c))
+
 
 async def get_surah(number):
     if number not in CACHE:
-        url = f"{API}/surah/{number}/editions/quran-uthmani,uz.sodik,ar.alafasy"
-
-        async with httpx.AsyncClient(timeout=30) as client:
-            response = await client.get(url)
+        async with httpx.AsyncClient(timeout=40) as client:
+            response = await client.get(f"{API}/surah/{number}")
             response.raise_for_status()
-            result = response.json()
+            data = response.json()
 
-        if result.get("code") != 200:
+        if data.get("code") != 200:
             raise ValueError("Qur'on ma'lumotini olishda xato.")
 
-        CACHE[number] = result["data"]
+        CACHE[number] = data["data"]
 
     return CACHE[number]
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    keyboard = [[
-        InlineKeyboardButton("📖 Barcha suralar", callback_data="list_1")
-    ]]
-
-    await update.message.reply_text(
-        "Assalomu alaykum! 🤲\n"
-        "Qur'on yodlash botiga xush kelibsiz!\n\n"
-        "Barcha 114 ta surani tanlashingiz mumkin.",
-        reply_markup=InlineKeyboardMarkup(keyboard)
-    )
+def main_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📖 Suralar ro'yxati", callback_data="page:0")],
+        [InlineKeyboardButton("🔎 Sura nomidan izlash", callback_data="search")]
+    ])
 
 
-async def show_list(query, page):
-    start_num = (page - 1) * 10 + 1
-    end_num = min(start_num + 9, 114)
+def list_keyboard(page=0):
+    start = page * 8
+    end = min(start + 8, 114)
+    rows = []
 
-    keyboard = []
-
-    for number in range(start_num, end_num + 1):
-        keyboard.append([
+    for i in range(start, end):
+        rows.append([
             InlineKeyboardButton(
-                f"📖 {number}-sura",
-                callback_data=f"sura_{number}"
+                f"{i + 1}. {NAMES[i]}",
+                callback_data=f"surah:{i + 1}"
             )
         ])
 
     nav = []
-
-    if page > 1:
-        nav.append(InlineKeyboardButton(
-            "⬅️ Oldingi", callback_data=f"list_{page-1}"
-        ))
-
-    if end_num < 114:
-        nav.append(InlineKeyboardButton(
-            "Keyingi ➡️", callback_data=f"list_{page+1}"
-        ))
+    if page > 0:
+        nav.append(InlineKeyboardButton("⬅️ Oldingi", callback_data=f"page:{page-1}"))
+    if end < 114:
+        nav.append(InlineKeyboardButton("Keyingi ➡️", callback_data=f"page:{page+1}"))
 
     if nav:
-        keyboard.append(nav)
+        rows.append(nav)
 
-    await query.edit_message_text(
-        f"Qur'on suralari ({start_num}–{end_num}):",
-        reply_markup=InlineKeyboardMarkup(keyboard)
+    rows.append([InlineKeyboardButton("🏠 Bosh sahifa", callback_data="home")])
+    return InlineKeyboardMarkup(rows)
+
+
+def short_keyboard(number):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔊 Sura audiosi", callback_data=f"audio:surah:{number}")],
+        [InlineKeyboardButton("🔁 Takrorlash", callback_data=f"repeat:surah:{number}")],
+        [InlineKeyboardButton("📚 Suralar ro'yxati", callback_data="page:0")]
+    ])
+
+
+def ayah_keyboard(number, index, total):
+    rows = [
+        [InlineKeyboardButton("🔊 Oyat audiosi", callback_data=f"audio:ayah:{number}:{index}")],
+        [InlineKeyboardButton("🔁 Takrorlash", callback_data=f"repeat:ayah:{number}:{index}")]
+    ]
+
+    if index + 1 < total:
+        rows.append([
+            InlineKeyboardButton("Keyingi oyat ➡️", callback_data=f"next:{number}:{index+1}")
+        ])
+
+    rows.append([InlineKeyboardButton("📚 Suralar ro'yxati", callback_data="page:0")])
+    return InlineKeyboardMarkup(rows)
+
+
+async def show_surah(message, number, context):
+    surah = await get_surah(number)
+    ayahs = surah["ayahs"]
+    name = NAMES[number - 1]
+
+    if len(ayahs) <= 10:
+        lines = [f"📖 {number}-sura: {name}\n"]
+
+        for ayah in ayahs:
+            lines.append(f"{ayah['text']}\n")
+
+        lines.append(f"\nJami {len(ayahs)} oyat.")
+
+        await message.reply_text(
+            "\n".join(lines),
+            reply_markup=short_keyboard(number)
+        )
+    else:
+        context.user_data["current_surah"] = number
+        await show_ayah(message, number, 0, context)
+
+
+async def show_ayah(message, number, index, context):
+    surah = await get_surah(number)
+    ayahs = surah["ayahs"]
+    ayah = ayahs[index]
+
+    context.user_data["current_surah"] = number
+    context.user_data["current_index"] = index
+
+    text = (
+        f"📖 {number}-sura: {NAMES[number - 1]}\n"
+        f"🔢 {index + 1}/{len(ayahs)}-oyat\n\n"
+        f"{ayah['text']}"
+    )
+
+    await message.reply_text(
+        text,
+        reply_markup=ayah_keyboard(number, index, len(ayahs))
     )
 
 
-async def show_ayah(query, context):
-    number = context.user_data["surah"]
-    index = context.user_data["ayah"]
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["searching"] = False
+    await update.message.reply_text(
+        "Assalomu alaykum! 📖\n"
+        "Qur'on yodlash botiga xush kelibsiz.\n\n"
+        "Suralarni tanlang yoki nomi orqali izlang.",
+        reply_markup=main_keyboard()
+    )
 
-    data = await get_surah(number)
 
-    arabic = data[0]
-    uzbek = data[1]
-    audio = data[2]
+async def search_start(query, context):
+    context.user_data["searching"] = True
+    await query.message.reply_text(
+        "🔎 Sura nomini yozing. Masalan: Ixlos"
+    )
 
-    verses = arabic["ayahs"]
 
-    if index >= len(verses):
-        await query.edit_message_text(
-            "🎉 Barakalla! Sura tugadi!",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton(
-                    "📖 Suralar", callback_data="list_1"
-                )
-            ]])
+async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get("searching"):
+        return
+
+    context.user_data["searching"] = False
+    word = clean(update.message.text.strip())
+
+    found = [
+        i for i, name in enumerate(NAMES, start=1)
+        if word in clean(name)
+    ]
+
+    if not found:
+        await update.message.reply_text(
+            "Bunday sura topilmadi. Nomini qayta tekshirib yozing.",
+            reply_markup=main_keyboard()
         )
         return
 
-    ayah = verses[index]
-    translation = uzbek["ayahs"][index]
-
-    keyboard = [
-        [
-            InlineKeyboardButton("🔁 Takrorlash", callback_data="repeat"),
-            InlineKeyboardButton("➡️ Keyingi", callback_data="next")
-        ],
-        [
+    rows = []
+    for number in found:
+        rows.append([
             InlineKeyboardButton(
-                "🎧 Shu oyatni tinglash",
-                callback_data="audio_ayah"
+                f"{number}. {NAMES[number - 1]}",
+                callback_data=f"surah:{number}"
             )
-        ],
-        [
-            InlineKeyboardButton(
-                "🔊 Butun surani tinglash",
-                callback_data="audio_surah"
-            )
-        ],
-        [
-            InlineKeyboardButton("📖 Suralar", callback_data="list_1")
-        ]
-    ]
+        ])
 
-    await query.edit_message_text(
-        f"📖 {arabic['name']}\n"
-        f"Oyat: {index + 1}/{len(verses)}\n\n"
-        f"{ayah['text']}\n\n"
-        f"🇺🇿 {translation['text']}",
-        reply_markup=InlineKeyboardMarkup(keyboard)
+    await update.message.reply_text(
+        "Topilgan suralar:",
+        reply_markup=InlineKeyboardMarkup(rows)
     )
 
 
-async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
+    data = query.data
 
     try:
-        if query.data.startswith("list_"):
-            page = int(query.data.split("_")[1])
-            await show_list(query, page)
-            return
-
-        if query.data.startswith("sura_"):
-            number = int(query.data.split("_")[1])
-            context.user_data["surah"] = number
-            context.user_data["ayah"] = 0
-            await show_ayah(query, context)
-            return
-
-        if query.data == "next":
-            context.user_data["ayah"] += 1
-            await show_ayah(query, context)
-            return
-
-        if query.data == "repeat":
-            await show_ayah(query, context)
-            return
-
-        if query.data == "audio_ayah":
-            number = context.user_data["surah"]
-            index = context.user_data["ayah"]
-
-            data = await get_surah(number)
-            audio_url = data[2]["ayahs"][index]["audio"]
-
-            await context.bot.send_audio(
-                chat_id=query.message.chat_id,
-                audio=audio_url,
-                title=f"{number}-sura, {index + 1}-oyat",
-                performer="Mishary Rashid Alafasy"
+        if data == "home":
+            await query.message.reply_text(
+                "Bosh sahifa:",
+                reply_markup=main_keyboard()
             )
-            return
 
-        if query.data == "audio_surah":
-            number = context.user_data["surah"]
+        elif data == "search":
+            await search_start(query, context)
 
-            data = await get_surah(number)
-            surah_name = data[0]["name"]
+        elif data.startswith("page:"):
+            page = int(data.split(":")[1])
+            await query.message.reply_text(
+                "📚 Suralar ro'yxati:",
+                reply_markup=list_keyboard(page)
+            )
 
-            audio_url = (
+        elif data.startswith("surah:"):
+            number = int(data.split(":")[1])
+            await show_surah(query.message, number, context)
+
+        elif data.startswith("next:"):
+            _, number, index = data.split(":")
+            await show_ayah(
+                query.message, int(number), int(index), context
+            )
+
+        elif data.startswith("audio:surah:"):
+            number = int(data.split(":")[2])
+            url = (
                 "https://cdn.islamic.network/quran/audio-surah/"
                 f"128/ar.alafasy/{number}.mp3"
             )
-
-            await context.bot.send_audio(
-                chat_id=query.message.chat_id,
-                audio=audio_url,
-                title=f"{surah_name} - butun sura",
-                performer="Mishary Rashid Alafasy"
+            await query.message.reply_audio(
+                audio=url,
+                title=f"{NAMES[number - 1]} - Mishary Alafasy"
             )
-            return
+
+        elif data.startswith("audio:ayah:") or data.startswith("repeat:ayah:"):
+            _, _, number, index = data.split(":")
+            number = int(number)
+            index = int(index)
+
+            surah = await get_surah(number)
+            ayah = surah["ayahs"][index]
+            audio_number = ayah["number"]
+
+            url = (
+                "https://cdn.islamic.network/quran/audio/"
+                f"128/ar.alafasy/{audio_number}.mp3"
+            )
+
+            await query.message.reply_audio(
+                audio=url,
+                title=f"{NAMES[number - 1]} - {index + 1}-oyat"
+            )
+
+        elif data.startswith("repeat:surah:"):
+            number = int(data.split(":")[2])
+            url = (
+                "https://cdn.islamic.network/quran/audio-surah/"
+                f"128/ar.alafasy/{number}.mp3"
+            )
+            await query.message.reply_audio(
+                audio=url,
+                title=f"{NAMES[number - 1]} - Mishary Alafasy"
+            )
 
     except Exception:
         logging.exception("Xatolik yuz berdi")
         await query.message.reply_text(
-            "Audio yoki ma'lumotni yuborishda xatolik yuz berdi. "
-            "Iltimos, qayta urinib ko'ring."
+            "Ma'lumotni olishda xatolik bo'ldi. "
+            "Birozdan keyin qayta urinib ko'ring."
         )
 
 
 def main():
     if not TOKEN:
-        raise ValueError("Bot tokeni topilmadi!")
+        raise RuntimeError("BOT_TOKEN yoki TELEGRAM_BOT_TOKEN topilmadi.")
 
     app = Application.builder().token(TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
-    app.add_handler(CallbackQueryHandler(buttons))
+    app.add_handler(CallbackQueryHandler(callbacks))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, search_text))
 
-    logging.info("Qur'on yodlash boti ishga tushmoqda...")
+    print("Bot ishga tushdi!")
     app.run_polling()
 
 
